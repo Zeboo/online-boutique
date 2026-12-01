@@ -2062,7 +2062,7 @@ button:disabled { cursor: not-allowed; }
 html, body, body *, button, input, select, textarea { font-family: var(--font-poppins), sans-serif !important; }
 
 /* Shop catalog: balanced banner, complete filters, consistent product cards. */
-.shop-page { position: relative; z-index: 1; width: 100%; min-width: 0; margin: -114px 0 0 !important; padding: 0 !important; background: #faf9f7; }
+.shop-page { width: 100%; min-width: 0; margin: 0 !important; padding: 0 !important; background: #faf9f7; }
 .shop-page .shop-banner { min-height: clamp(380px, 44vw, 600px) !important; margin-block-start: 0 !important; }
 .shop-page .shop-banner-image { top: 0 !important; }
 .shop-page .shop-layout { background: radial-gradient(ellipse at 82% 12%, rgba(219,181,126,.18), transparent 34%), radial-gradient(ellipse at 12% 58%, rgba(205,160,100,.1), transparent 36%), linear-gradient(180deg, #fdfbf7 0%, #f8eee3 48%, #fcf8f2 100%); }
@@ -2139,7 +2139,7 @@ html, body, body *, button, input, select, textarea { font-family: var(--font-po
   .shop-page .shop-banner { min-height: 205px; }
 }
 @media (max-width: 650px) {
-  .shop-page { margin-top: -96px !important; }
+  .shop-page { margin-top: 0 !important; }
   .shop-page .shop-banner { min-height: 360px !important; }
   .shop-page .shop-banner { min-height: 190px; padding: 25px 17px; }
   .shop-page .shop-banner h1 { max-width: 65%; font-size: 35px; }

@@ -14,6 +14,7 @@ import { Reveal } from "@/app/components/ui/Reveal";
 import { ScrollReveal } from "@/app/components/ui/ScrollReveal";
 import { CinematicAtmosphere } from "@/app/components/ui/CinematicAtmosphere";
 import {
+  ApiError,
   apiRequest,
   toDisplayProduct,
   type Audience,
@@ -27,28 +28,6 @@ type Screen = "home" | "shop" | "product" | "wishlist" | "cart" | "checkout";
 type Product = DisplayProduct;
 type CartLine = { productId: string; quantity: number; size: string };
 type CmsBanner = { eyebrow: string; heading: string; body: string; imageUrl: string; href: string };
-
-const fallbackProducts: Product[] = [
-  { id: "demo-linen-shirt", name: "Relaxed Linen Shirt", slug: "relaxed-linen-shirt", category: "Gents", categoryId: "demo-gents", price: 42, oldPrice: 58, image: "https://images.unsplash.com/photo-1598033129183-c4f50c736f10?auto=format&fit=crop&w=900&q=85", color: "Natural", badge: "New", description: "An easy linen shirt for warm days and slow weekends.", sizes: ["S", "M", "L", "XL"], stock: 12, isActive: true, isFeatured: true },
-  { id: "demo-knitwear", name: "Soft Knit Sweater", slug: "soft-knit-sweater", category: "Ladies", categoryId: "demo-ladies", price: 64, oldPrice: 82, image: "https://images.unsplash.com/photo-1576566588028-4147f3842f27?auto=format&fit=crop&w=900&q=85", color: "Oatmeal", badge: "Bestseller", description: "A soft, versatile knit with a relaxed everyday fit.", sizes: ["XS", "S", "M", "L"], stock: 9, isActive: true, isFeatured: true },
-  { id: "demo-sneakers", name: "Everyday Leather Sneakers", slug: "everyday-leather-sneakers", category: "Gents", categoryId: "demo-gents", price: 78, oldPrice: 96, image: "https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=900&q=85", color: "Ivory", badge: "New", description: "Clean leather sneakers made for everyday miles.", sizes: ["S", "M", "L", "XL"], stock: 15, isActive: true, isFeatured: true },
-  { id: "demo-jacket", name: "Quilted Weekend Jacket", slug: "quilted-weekend-jacket", category: "Gents", categoryId: "demo-gents", price: 92, oldPrice: 120, image: "https://images.unsplash.com/photo-1551028719-00167b16eac5?auto=format&fit=crop&w=900&q=85", color: "Olive", badge: "Bestseller", description: "A lightweight layer with considered details and useful pockets.", sizes: ["S", "M", "L", "XL"], stock: 7, isActive: true, isFeatured: true },
-];
-const fallbackCategories: CategoryRecord[] = [
-  { id: "demo-ladies", audience: "LADIES", name: "WomenÃ¢â‚¬â„¢s Clothing", slug: "womens-clothing", description: "Everyday favourites", imageUrl: "https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=700&q=80", isActive: true, sortOrder: 1 },
-  { id: "demo-gents", audience: "GENTS", name: "MenÃ¢â‚¬â„¢s Clothing", slug: "mens-clothing", description: "Easy, considered style", imageUrl: "https://images.unsplash.com/photo-1516257984-b1b4d707412e?auto=format&fit=crop&w=700&q=80", isActive: true, sortOrder: 2 },
-  { id: "demo-kids", audience: "KIDS", name: "Shoes & Accessories", slug: "shoes-accessories", description: "Finishing touches", imageUrl: "https://images.unsplash.com/photo-1543163521-1bf539c55dd2?auto=format&fit=crop&w=700&q=80", isActive: true, sortOrder: 3 },
-];
-const homeCategoryTiles = [
-  { title: "Womenâ€™s Clothing", image: "photo-1483985988355-763728e1935b", audience: "LADIES" as Audience },
-  { title: "Menâ€™s Clothing", image: "photo-1516257984-b1b4d707412e", audience: "GENTS" as Audience },
-  { title: "Shoes", image: "photo-1542291026-7eec264c27ff", audience: "GENTS" as Audience },
-  { title: "Jackets", image: "photo-1551028719-00167b16eac5", audience: "GENTS" as Audience },
-  { title: "Coats", image: "photo-1539533018447-63fcce2678e3", audience: "LADIES" as Audience },
-  { title: "Bags", image: "photo-1548036328-c9fa89d128fa", audience: "LADIES" as Audience },
-  { title: "Caps & Hats", image: "photo-1521369909029-2afed882baee", audience: "GENTS" as Audience },
-  { title: "Accessories", image: "photo-1611652022419-a9419f74343d", audience: "LADIES" as Audience },
-];
 const audienceLabels: Record<Audience, string> = { GENTS: "Men", LADIES: "Women", KIDS: "Kids" };
 const reviewData = [
   ["photo-1534528741775-53994a69daeb", "Sarah Johnson", "Amazing quality and super fast delivery. Every piece feels considered.", "Verified buyer"],
@@ -84,6 +63,7 @@ export default function Boutique() {
   const [heroBanner, setHeroBanner] = useState<CmsBanner | null>(null);
   const [shopBanner, setShopBanner] = useState<CmsBanner | null>(null);
   const [cmsError, setCmsError] = useState("");
+  const [paymentReturnMessage, setPaymentReturnMessage] = useState("");
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState("");
   const [storageReady, setStorageReady] = useState(false);
@@ -92,10 +72,60 @@ export default function Boutique() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const orderNumber = params.get("order");
-    if (params.get("payment") !== "success" || !orderNumber) return;
-    apiRequest<CheckoutOrder>(`/orders/${encodeURIComponent(orderNumber)}`)
-      .then((order) => { setScreen("checkout"); setOrderPlaced(order); setCart([]); window.history.replaceState({}, "", window.location.pathname); })
-      .catch((error) => console.error("Could not load the paid order receipt.", error));
+    const tracker = params.get("tracker");
+    const paymentState = params.get("payment");
+    if (paymentState === "cancelled" && orderNumber) {
+      apiRequest("/payments/safepay/cancel", { method: "POST", body: JSON.stringify({ orderNumber }) })
+        .catch((error) => console.error("Could not release the cancelled Safepay order.", error))
+        .finally(() => window.history.replaceState({}, "", window.location.pathname));
+      return;
+    }
+    if (paymentState !== "safepay" || (!orderNumber && !tracker)) return;
+    let active = true;
+    const loadReceipt = async () => {
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        try {
+          let order: CheckoutOrder | undefined;
+          for (const identifier of [orderNumber, tracker].filter((value): value is string => Boolean(value))) {
+            try {
+              order = await apiRequest<CheckoutOrder>(`/payments/safepay/status/${encodeURIComponent(identifier)}`, { cache: "no-store" });
+              break;
+            } catch (error) {
+              if (!(error instanceof ApiError) || error.status !== 404) throw error;
+            }
+          }
+          if (!order) throw new ApiError("Order not found", 404);
+          if (!active) return;
+          setScreen("checkout");
+          setOrderPlaced(order);
+          if (order.paymentStatus === "PAID") {
+            setCart([]);
+            window.localStorage.removeItem("online-boutique-cart");
+            window.history.replaceState({}, "", window.location.pathname);
+            return;
+          }
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 404) {
+            if (active) {
+              setPaymentReturnMessage("We couldn’t find this Safepay order in your account. Sign in with the account used at checkout and check your orders.");
+              window.history.replaceState({}, "", window.location.pathname);
+            }
+            return;
+          }
+          if (attempt === 0 && (!(error instanceof ApiError) || error.status !== 404)) {
+            console.error("Could not load the Safepay order receipt.", error);
+          }
+        }
+        await new Promise((resolve) => window.setTimeout(resolve, 2000));
+        if (!active) return;
+      }
+      if (active) {
+        setPaymentReturnMessage("We couldn’t confirm the Safepay payment yet. Check your account orders before trying to pay again.");
+        window.history.replaceState({}, "", window.location.pathname);
+      }
+    };
+    void loadReceipt();
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
@@ -135,8 +165,8 @@ export default function Boutique() {
     ])
       .then(([productRecords, categoryRecords]) => {
         if (!active) return;
-        setProducts(productRecords.length ? productRecords.map(toDisplayProduct) : fallbackProducts);
-        setCategories(categoryRecords.length ? categoryRecords : fallbackCategories);
+        setProducts(productRecords.map(toDisplayProduct));
+        setCategories(categoryRecords);
         setCatalogError("");
       })
       .catch((error: unknown) => {
@@ -145,8 +175,8 @@ export default function Boutique() {
         setCatalogError(
           error instanceof Error ? error.message : "The collection could not be loaded.",
         );
-        setProducts(fallbackProducts);
-        setCategories(fallbackCategories);
+        setProducts([]);
+        setCategories([]);
       })
       .finally(() => {
         if (active) setCatalogLoading(false);
@@ -230,13 +260,10 @@ export default function Boutique() {
 
   const categoryTiles = useMemo(() => {
     const activeCategories = categories.filter((entry) => entry.isActive);
-    if (!activeCategories.length) return homeCategoryTiles;
-    return activeCategories.map((entry, index) => ({
+    return activeCategories.map((entry) => ({
       id: entry.id,
       title: entry.name,
-      image: homeCategoryTiles[index % homeCategoryTiles.length].image,
-      audience: entry.audience ?? homeCategoryTiles[index % homeCategoryTiles.length].audience,
-      imageUrl: products.find((product) => product.categoryId === entry.id || product.category.toLowerCase() === entry.name.toLowerCase() || product.catalogCategory?.toLowerCase() === entry.name.toLowerCase())?.image || entry.imageUrl || null,
+      imageUrl: entry.imageUrl || products.find((product) => product.categoryId === entry.id)?.image || null,
     }));
   }, [categories, products]);
 
@@ -280,7 +307,8 @@ export default function Boutique() {
   }
 
   function followHeroLink() {
-    const href = heroBanner?.href ?? "/shop";
+    if (!heroBanner) return;
+    const href = heroBanner.href;
     if (href === "/shop") {
       setActiveCategory("All");
       navigate("shop");
@@ -358,6 +386,7 @@ export default function Boutique() {
 
       {catalogError && <div className="catalog-error" role="alert">{catalogError}</div>}
       {cmsError && <div className="catalog-error" role="alert">{cmsError}</div>}
+      {paymentReturnMessage && <div className="catalog-error" role="alert">{paymentReturnMessage}</div>}
       {catalogLoading && products.length === 0 && <div className="catalog-loading" role="status">Loading the collectionÃ¢â‚¬Â¦</div>}
 
       {searchOpen && (
@@ -382,16 +411,16 @@ export default function Boutique() {
           <div className="home-page">
           <div className="hero-scroll-scene">
             <section className="hero">
-              <HeroVideo src={heroBanner?.imageUrl} />
+              {heroBanner && <HeroVideo src={heroBanner.imageUrl} />}
               <div className="hero-shade" />
-              <div className="hero-content">
-                <span className="eyebrow eyebrow-light">{heroBanner?.eyebrow ?? "New Collection"}</span>
-                {heroBanner ? <h1>{heroBanner.heading}</h1> : <h1>Elevate Your<br /><em>Style</em></h1>}
-                <p>{heroBanner?.body ?? "Discover the latest fashion for ladies & gents â€” clothing, shoes and jackets."}</p>
+              {heroBanner && <div className="hero-content">
+                <span className="eyebrow eyebrow-light">{heroBanner.eyebrow}</span>
+                <h1>{heroBanner.heading}</h1>
+                <p>{heroBanner.body}</p>
                 <button type="button" className="button button-gold" onClick={followHeroLink}>
                   Shop the collection <Icon name="arrow" size={16} />
                 </button>
-              </div>
+              </div>}
               <div className="hero-index"><span>Scroll</span><i /><span className="hero-progress">Film</span></div>
               <button type="button" className="hero-next" aria-label="Browse collection" onClick={() => navigate("shop")}><Icon name="arrow" /></button>
             </section>
@@ -413,15 +442,15 @@ export default function Boutique() {
                 <button type="button" className="text-link" onClick={() => { setActiveCategory("All"); navigate("shop"); }}>View All <Icon name="arrow" size={15} /></button>
               </div>
               <div className="category-grid">
-              {[...categoryTiles, ...categoryTiles, ...categoryTiles, ...categoryTiles].map((category, index) => (
+              {categoryTiles.map((category, index) => (
                   <button
                     type="button"
                     key={`${category.title}-${index}`}
                     className={`category-card category-card-${index + 1}`}
                     style={{ "--category-delay": `${index * 180}ms` } as React.CSSProperties}
-                    onClick={() => { const categoryId = "id" in category ? category.id : ""; setActiveAudience(categoryId ? "All" : category.audience); setActiveCategory(categoryId ? `category:${categoryId}` : "All"); navigate("shop"); }}
+                    onClick={() => { setActiveAudience("All"); setActiveCategory(`category:${category.id}`); navigate("shop"); }}
                   >
-                  <ProductImage src={("imageUrl" in category && typeof category.imageUrl === "string" && category.imageUrl) || "/umber-collection-logo.svg"} alt={String(category.title)} className="category-photo" />
+                  {category.imageUrl && <ProductImage src={category.imageUrl} alt={String(category.title)} className="category-photo" />}
                   <span className="category-overlay" />
                   <span className="category-copy"><span>Explore the collection</span><strong>{category.title}</strong><i>Shop now <Icon name="arrow" size={14} /></i></span>
                   </button>
@@ -448,7 +477,7 @@ export default function Boutique() {
 
           <ScrollReveal className="product-scene">
             <NewArrivalsShowcase
-              products={products.length ? products : fallbackProducts}
+              products={products}
               favorites={favorites}
               onFavorite={toggleFavorite}
               onSelect={openProduct}
@@ -604,8 +633,8 @@ export default function Boutique() {
         orderPlaced ? (
           <section className="flow-page checkout-page">
             <div className="order-receipt">
-              <div className="order-success"><div className="success-check"><Icon name="check" size={30} /></div><span className="eyebrow">A lovely choice</span><h2>Your order is confirmed.</h2><p>Your order has been saved and is being prepared.</p></div>
-              <div className="receipt-paper" id="order-receipt"><div className="receipt-heading"><div><span className="eyebrow">Umber Collection</span><h3>Order receipt</h3></div><strong>{orderPlaced.orderNumber}</strong></div><div className="receipt-meta"><span>Placed {new Date(orderPlaced.createdAt).toLocaleString()}</span><span>{orderPlaced.email}</span></div><div className="receipt-address"><strong>Deliver to</strong><span>{orderPlaced.recipientName}</span><span>{orderPlaced.addressLine1}, {orderPlaced.city}, {orderPlaced.region} {orderPlaced.postalCode}, {orderPlaced.country}</span></div><div className="receipt-items">{orderPlaced.items.map((item) => <div className="receipt-item" key={item.id}><span>{item.quantity} Ãƒâ€” {item.productName}<small>Size {item.size}</small></span><strong>${Number(item.lineTotal).toFixed(2)}</strong></div>)}</div><div className="receipt-totals"><div><span>Subtotal</span><strong>${Number(orderPlaced.subtotal).toFixed(2)}</strong></div><div><span>Shipping</span><strong>{Number(orderPlaced.shipping) ? `$${Number(orderPlaced.shipping).toFixed(2)}` : "Complimentary"}</strong></div><div className="receipt-total"><span>Total</span><strong>${Number(orderPlaced.total).toFixed(2)}</strong></div></div><div className="receipt-payment"><span>Payment</span><strong>{orderPlaced.paymentMethod === "CARD" ? "Card Ã‚Â· Paid" : "Cash on delivery Ã‚Â· Unpaid"}</strong></div></div><div className="receipt-actions"><button type="button" className="button button-dark" onClick={() => window.print()}>Print receipt</button><button type="button" className="button button-outline-dark" onClick={() => { const paper = document.getElementById("order-receipt"); if (!paper) return; const blob = new Blob([paper.outerHTML], { type: "text/html" }); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = `receipt-${orderPlaced.orderNumber}.html`; link.click(); URL.revokeObjectURL(url); }}>Download receipt</button><button type="button" className="button button-outline-dark" onClick={() => navigate("home")}>Back to the boutique <Icon name="arrow" size={16} /></button></div>
+              <div className="order-success"><div className="success-check"><Icon name="check" size={30} /></div><span className="eyebrow">A lovely choice</span><h2>{orderPlaced.paymentStatus === "PAID" ? "Your order is confirmed." : orderPlaced.paymentMethod === "SAFEPAY" ? "Your payment is being confirmed." : "Your order has been received."}</h2><p>{orderPlaced.paymentStatus === "PAID" ? "Your payment has been confirmed and your order is being prepared." : orderPlaced.paymentMethod === "SAFEPAY" ? "We’re waiting for Safepay to confirm your payment." : "Your order has been saved and is being prepared."}</p></div>
+              <div className="receipt-paper" id="order-receipt"><div className="receipt-heading"><div><span className="eyebrow">Umber Collection</span><h3>Order receipt</h3></div><strong>{orderPlaced.orderNumber}</strong></div><div className="receipt-meta"><span>Placed {new Date(orderPlaced.createdAt).toLocaleString()}</span><span>{orderPlaced.email}</span></div><div className="receipt-address"><strong>Deliver to</strong><span>{orderPlaced.recipientName}</span><span>{orderPlaced.addressLine1}, {orderPlaced.city}, {orderPlaced.region} {orderPlaced.postalCode}, {orderPlaced.country}</span></div><div className="receipt-items">{orderPlaced.items.map((item) => <div className="receipt-item" key={item.id}><span>{item.quantity} Ãƒâ€” {item.productName}<small>Size {item.size}</small></span><strong>${Number(item.lineTotal).toFixed(2)}</strong></div>)}</div><div className="receipt-totals"><div><span>Subtotal</span><strong>${Number(orderPlaced.subtotal).toFixed(2)}</strong></div><div><span>Shipping</span><strong>{Number(orderPlaced.shipping) ? `$${Number(orderPlaced.shipping).toFixed(2)}` : "Complimentary"}</strong></div><div className="receipt-total"><span>Total</span><strong>${Number(orderPlaced.total).toFixed(2)}</strong></div></div><div className="receipt-payment"><span>Payment</span><strong>{orderPlaced.paymentMethod === "CARD" ? `Previous card payment · ${orderPlaced.paymentStatus === "PAID" ? "Paid" : "Pending"}` : orderPlaced.paymentMethod === "SAFEPAY" ? `Safepay · ${orderPlaced.paymentStatus === "PAID" ? "Paid" : "Payment pending"}` : "Cash on delivery · Unpaid"}</strong></div></div><div className="receipt-actions"><button type="button" className="button button-dark" onClick={() => window.print()}>Print receipt</button><button type="button" className="button button-outline-dark" onClick={() => { const paper = document.getElementById("order-receipt"); if (!paper) return; const blob = new Blob([paper.outerHTML], { type: "text/html" }); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = `receipt-${orderPlaced.orderNumber}.html`; link.click(); URL.revokeObjectURL(url); }}>Download receipt</button><button type="button" className="button button-outline-dark" onClick={() => navigate("home")}>Back to the boutique <Icon name="arrow" size={16} /></button></div>
             </div>
           </section>
         ) : (
@@ -615,6 +644,7 @@ export default function Boutique() {
             onComplete={(order) => {
               setOrderPlaced(order);
               setCart([]);
+              window.localStorage.removeItem("online-boutique-cart");
             }}
           />
         )

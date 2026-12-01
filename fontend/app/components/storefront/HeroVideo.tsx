@@ -6,7 +6,7 @@ import Image from "next/image";
 export function HeroVideo({ src }: { src?: string | null }) {
   const mediaRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const isVideo = !src || /\.(mp4|webm)(?:$|\?)/i.test(src);
+  const isVideo = Boolean(src && /\.(mp4|webm)(?:$|\?)/i.test(src));
 
   useEffect(() => {
     const media = mediaRef.current;
@@ -68,6 +68,8 @@ export function HeroVideo({ src }: { src?: string | null }) {
     };
   }, [isVideo, src]);
 
+  if (!src) return null;
+
   if (src && !isVideo) {
     return <div ref={mediaRef} className="hero-video-wrap hero-uploaded-image" aria-hidden="true"><Image src={src} alt="" fill sizes="100vw" unoptimized /></div>;
   }
@@ -80,10 +82,9 @@ export function HeroVideo({ src }: { src?: string | null }) {
         muted
         playsInline
         preload="auto"
-        poster="/hero-banner.png"
         tabIndex={-1}
       >
-        <source src={src ?? "/Product_demo_commercial_showcase_d67c3e5c.mp4"} type={src && /\.webm(?:$|\?)/i.test(src) ? "video/webm" : "video/mp4"} />
+        <source src={src} type={/\.webm(?:$|\?)/i.test(src) ? "video/webm" : "video/mp4"} />
       </video>
     </div>
   );

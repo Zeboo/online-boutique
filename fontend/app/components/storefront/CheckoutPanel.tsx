@@ -47,7 +47,7 @@ export function CheckoutPanel({
   const [error, setError] = useState("");
   const [authChecking, setAuthChecking] = useState(true);
   const [authError, setAuthError] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState<"CASH_ON_DELIVERY" | "CARD">("CARD");
+  const [paymentMethod, setPaymentMethod] = useState<"CASH_ON_DELIVERY" | "SAFEPAY">("SAFEPAY");
 
   useEffect(() => {
     if (!items.length) {
@@ -90,9 +90,9 @@ export function CheckoutPanel({
         email: getValue("email"), recipientName: getValue("recipientName"), phone: getValue("phone"), addressLine1: getValue("addressLine1"), addressLine2: getValue("addressLine2") || undefined, city: getValue("city"), region: getValue("region"), postalCode: getValue("postalCode"), country: getValue("country"), paymentMethod,
         items: items.map(({ productId, quantity, size }) => ({ productId, quantity, size })),
       };
-      if (paymentMethod === "CARD") {
-        const session = await apiRequest<{ url: string | null }>("/payments/stripe/checkout", { method: "POST", body: JSON.stringify(payload) });
-        if (!session.url) throw new Error("Stripe did not return a checkout URL.");
+      if (paymentMethod === "SAFEPAY") {
+        const session = await apiRequest<{ url: string | null }>("/payments/safepay/checkout", { method: "POST", body: JSON.stringify(payload) });
+        if (!session.url) throw new Error("Safepay did not return a checkout URL.");
         window.location.assign(session.url);
         return;
       }
@@ -196,13 +196,13 @@ export function CheckoutPanel({
             <span><strong>Cash on delivery</strong><small>Pay when your order arrives</small></span>
             <span className="payment-brands">COD</span>
           </label>
-          <label className={`payment-choice ${paymentMethod === "CARD" ? "payment-choice-active" : ""}`}>
-            <input type="radio" name="paymentMethod" value="CARD" checked={paymentMethod === "CARD"} onChange={() => setPaymentMethod("CARD")} />
+          <label className={`payment-choice ${paymentMethod === "SAFEPAY" ? "payment-choice-active" : ""}`}>
+            <input type="radio" name="paymentMethod" value="SAFEPAY" checked={paymentMethod === "SAFEPAY"} onChange={() => setPaymentMethod("SAFEPAY")} />
             <Icon name="shield" size={20} />
-            <span><strong>Card payment</strong><small>Secure Stripe Checkout</small></span>
-            <span className="payment-brands">VISA <span aria-hidden="true">·</span> MC</span>
+            <span><strong>Safepay</strong><small>Secure checkout with Safepay</small></span>
+            <span className="payment-brands">SAFEPAY</span>
           </label>
-          {paymentMethod === "CARD" && <p className="checkout-payment-help">After you submit this form, Stripe will open a secure card page where you can enter your card number, expiry date, CVC, and confirm payment.</p>}
+          {paymentMethod === "SAFEPAY" && <p className="checkout-payment-help">You&apos;ll be redirected to Safepay&apos;s secure hosted checkout to complete your payment.</p>}
           {error && <div className="admin-form-error" role="alert">{error}</div>}
           <button type="submit" className="button button-dark form-submit" disabled={busy}>
             {busy ? "Placing your order..." : "Place order"}

@@ -37,6 +37,7 @@ enum OrderStatus {
 enum PaymentMethod {
   CASH_ON_DELIVERY
   CARD
+  SAFEPAY
 }
 
 enum PaymentStatus {
@@ -159,7 +160,7 @@ model Order {
   status          OrderStatus   @default(PENDING)
   paymentMethod   PaymentMethod @default(CASH_ON_DELIVERY)
   paymentStatus   PaymentStatus @default(UNPAID)
-  stripeSessionId String?       @unique @db.VarChar(255)
+  safepayTrackerId String?        @unique @db.VarChar(255)
   trackingCode    String?       @db.VarChar(120)
   shippingCarrier String?       @db.VarChar(40)
   subtotal        Decimal       @db.Decimal(10, 2)

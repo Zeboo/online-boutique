@@ -52,19 +52,19 @@ export async function apiRequest<T>(
       typeof body === "object" && body !== null && "message" in body
         ? body.message
         : undefined;
-    const stripeDetails =
+    const providerDetails =
       typeof body === "object" && body !== null && "details" in body &&
       typeof body.details === "string"
         ? body.details
         : undefined;
-    const stripeCode =
+    const providerCode =
       typeof body === "object" && body !== null && "code" in body &&
       typeof body.code === "string"
         ? body.code
         : undefined;
     const message =
       typeof messageValue === "string"
-        ? [messageValue, stripeCode, stripeDetails].filter(Boolean).join(" — ")
+        ? [messageValue, providerCode, providerDetails].filter(Boolean).join(" — ")
         : Array.isArray(messageValue) && messageValue.every((entry) => typeof entry === "string")
           ? messageValue.join(". ")
           : response.status >= 500

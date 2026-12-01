@@ -43,7 +43,7 @@ export class OrdersController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   create(@Req() request: Request, @Body() input: CreateOrderDto) {
     if (input.paymentMethod !== PaymentMethod.CASH_ON_DELIVERY) {
-      throw new BadRequestException("Use the card checkout endpoint for card payments");
+      throw new BadRequestException("Use the matching payment checkout endpoint for online payments");
     }
     return this.orders.create(currentUser(request), input);
   }

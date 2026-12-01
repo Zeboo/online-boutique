@@ -126,7 +126,7 @@ export class OrdersService {
 
   async findForCustomer(userId: string, orderNumber: string) {
     const order = await this.prisma.order.findFirst({
-      where: { userId, orderNumber },
+      where: { userId, OR: [{ orderNumber }, { safepayTrackerId: orderNumber }] },
       include: orderInclude,
     });
     if (!order) throw new NotFoundException("Order not found");
@@ -207,7 +207,7 @@ export class OrdersService {
     const order = await this.prisma.order.findUnique({ where: { id } });
     if (!order) throw new NotFoundException("Order not found");
     if (order.paymentMethod !== "CASH_ON_DELIVERY" && paymentStatus === PaymentStatus.PAID) {
-      throw new ConflictException("Card payments are confirmed by the payment provider webhook");
+      throw new ConflictException("Online payments are confirmed by the payment provider webhook");
     }
     return this.prisma.order.update({ where: { id }, data: { paymentStatus }, include: orderInclude });
   }

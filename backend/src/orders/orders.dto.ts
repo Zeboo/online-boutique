@@ -37,7 +37,7 @@ export class OrderItemInputDto {
 
 export class CreateOrderDto {
   @IsOptional()
-  @IsEnum(PaymentMethod)
+  @IsIn([PaymentMethod.CASH_ON_DELIVERY, PaymentMethod.SAFEPAY])
   paymentMethod: PaymentMethod = PaymentMethod.CASH_ON_DELIVERY;
   @IsEmail()
   @MaxLength(254)

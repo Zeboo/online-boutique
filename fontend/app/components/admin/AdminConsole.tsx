@@ -32,6 +32,7 @@ type BannerRecord = {
   imageUrl: string;
   href: string;
   isActive: boolean;
+  sortOrder?: number;
 };
 type BannerMedia = { imageUrl: string; mediaType: "image" | "video" };
 type BannerPageTab = "home" | "shop" | "contact" | "content";
@@ -201,6 +202,7 @@ export function AdminConsole({ initialSection = "Overview" }: { initialSection?:
   const [uploadingImage, setUploadingImage] = useState(false);
   const [bannerMedia, setBannerMedia] = useState<BannerMedia | null>(null);
   const [bannerMediaPreview, setBannerMediaPreview] = useState("");
+  const [editingBanner, setEditingBanner] = useState<BannerRecord | null>(null);
   const [productImageUrl, setProductImageUrl] = useState("");
   const [editingProduct, setEditingProduct] = useState<ProductRecord | null>(null);
   const [editProductImageUrl, setEditProductImageUrl] = useState("");
@@ -432,24 +434,41 @@ export function AdminConsole({ initialSection = "Overview" }: { initialSection?:
     event.preventDefault();
     const formElement = event.currentTarget;
     const form = readForm(event);
-    const saved = await runAction(() => apiRequest("/admin/cms/banners", {
-      method: "POST",
-      body: JSON.stringify({
+    const payload = {
         eyebrow: valueOf(form, "eyebrow"),
         heading: valueOf(form, "heading"),
         body: valueOf(form, "body"),
-        imageUrl: bannerMedia?.imageUrl ?? "",
+        imageUrl: bannerMedia?.imageUrl ?? editingBanner?.imageUrl ?? "",
         href: valueOf(form, "href") || "/",
         sortOrder: Number(valueOf(form, "sortOrder") || 0),
         isActive: form.isActive === "on",
+      };
+    const saved = await runAction(() => apiRequest(editingBanner ? `/admin/cms/banners/${editingBanner.id}` : "/admin/cms/banners", {
+      method: editingBanner ? "PATCH" : "POST",
+      body: JSON.stringify({
+        ...payload,
       }),
     }));
     if (saved) {
       formElement.reset();
+      setEditingBanner(null);
       setBannerMedia(null);
       if (bannerMediaPreview) URL.revokeObjectURL(bannerMediaPreview);
       setBannerMediaPreview("");
     }
+  }
+
+  function editBanner(banner: BannerRecord) {
+    setEditingBanner(banner);
+    setBannerMedia(null);
+    setBannerMediaPreview("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function cancelBannerEdit() {
+    setEditingBanner(null);
+    setBannerMedia(null);
+    setBannerMediaPreview("");
   }
 
   async function createPage(event: FormEvent<HTMLFormElement>) {
@@ -674,19 +693,33 @@ export function AdminConsole({ initialSection = "Overview" }: { initialSection?:
             <>
               <AdminPageHeader eyebrow="Storefront storytelling" title="Banners" />
               <nav className="admin-banner-tabs" aria-label="Choose a page's banners" role="tablist">
-                {bannerPageTabs.map((tab) => <button key={tab.id} id={`banner-tab-${tab.id}`} type="button" role="tab" aria-selected={bannerPageTab === tab.id} aria-controls="banner-page-panel" className={bannerPageTab === tab.id ? "is-active" : ""} onClick={() => setBannerPageTab(tab.id)}>{tab.label}<span>{tab.id === "content" ? banners.filter((banner) => banner.href.startsWith(tab.href)).length : banners.filter((banner) => banner.href === tab.href).length}</span></button>)}
+                {bannerPageTabs.map((tab) => <button key={tab.id} id={`banner-tab-${tab.id}`} type="button" role="tab" aria-selected={bannerPageTab === tab.id} aria-controls="banner-page-panel" className={bannerPageTab === tab.id ? "is-active" : ""} onClick={() => { cancelBannerEdit(); setBannerPageTab(tab.id); }}>{tab.label}<span>{tab.id === "content" ? banners.filter((banner) => banner.href.startsWith(tab.href)).length : banners.filter((banner) => banner.href === tab.href).length}</span></button>)}
               </nav>
               <section id="banner-page-panel" role="tabpanel" aria-labelledby={`banner-tab-${bannerPageTab}`}>
-                <section className="admin-panel admin-form-panel admin-banner-editor"><div className="admin-edit-heading"><div><span className="eyebrow">{bannerPageTabs.find((tab) => tab.id === bannerPageTab)?.label} page</span><h2>Create a banner</h2><p className="admin-form-intro">Add a campaign image and message for this page. Set its order and publish it when it is ready.</p></div></div><form className="admin-banner-form" onSubmit={createBanner}>
-                  <label className="admin-banner-field">Eyebrow<input name="eyebrow" required maxLength={100} placeholder="e.g. New season" /></label><label className="admin-banner-field">Headline<input name="heading" required maxLength={180} placeholder="A clear campaign headline" /></label>
-                  <label className="admin-banner-field admin-banner-field-wide">Supporting copy<textarea name="body" rows={3} required maxLength={500} placeholder="A short message for your visitors" /></label>
-                  <div className="admin-banner-field admin-banner-field-wide"><span className="admin-banner-label">Banner image or video</span><input name="imageUrl" type="hidden" value={bannerMedia?.imageUrl ?? ""} readOnly required /><div className="admin-banner-upload-box"><label className="admin-banner-upload-button"><input type="file" accept="image/png,image/jpeg,image/webp,image/avif,video/mp4,video/webm" disabled={uploadingImage || busy} onChange={(event) => void uploadBannerMedia(event.target.files?.[0])} />{uploadingImage ? "Uploading media…" : bannerMedia ? "Replace media" : "Choose image or video"}</label><span className="admin-banner-upload-help">PNG, JPEG, WebP, AVIF, MP4, or WebM · up to 50 MB</span>{bannerMedia && <span className="admin-banner-upload-name">{bannerMedia.mediaType === "video" ? "Video" : "Image"} uploaded</span>}</div>{bannerMediaPreview && <div className="admin-banner-media-preview">{bannerMedia?.mediaType === "video" ? <video src={bannerMediaPreview} controls muted playsInline /> : <Image src={bannerMediaPreview} alt="Banner preview" fill sizes="600px" unoptimized />}</div>}</div>
-                  {bannerPageTab === "content" ? <label className="admin-banner-field">Content page destination<select name="href" required defaultValue="">{pages.map((page) => <option key={page.id} value={`/content/${page.slug}`}>{page.title} · /content/{page.slug}</option>)}</select></label> : <label className="admin-banner-field">Page destination<input name="href" value={bannerPageTabs.find((tab) => tab.id === bannerPageTab)?.href ?? "/"} readOnly /></label>}
-                  <label className="admin-banner-field">Display order<input name="sortOrder" type="number" defaultValue="0" min="0" max="10000" /></label>
-                  <label className="admin-banner-publish"><input type="checkbox" name="isActive" defaultChecked /><span><strong>Publish banner</strong><small>Make this banner visible on the storefront</small></span></label>
-                  <div className="admin-banner-actions"><button className="button admin-banner-submit" disabled={busy || uploadingImage || !bannerMedia || (bannerPageTab === "content" && pages.length === 0)}>{busy ? "Saving…" : "Create banner"}<Icon name="arrow" size={16} /></button>{bannerPageTab === "content" && pages.length === 0 && <small className="admin-banner-hint">Create a content page first to add a banner here.</small>}{!bannerMedia && <small className="admin-banner-hint">Upload an image or video to enable saving.</small>}</div>
+                <section className="admin-panel admin-form-panel admin-banner-editor"><div className="admin-edit-heading"><div><span className="eyebrow">{bannerPageTabs.find((tab) => tab.id === bannerPageTab)?.label} page</span><h2>{editingBanner ? "Edit banner" : "Create a banner"}</h2><p className="admin-form-intro">{editingBanner ? "Update the copy, image, destination, display order, or publishing status for this banner." : "Add a campaign image and message for this page. Set its order and publish it when it is ready."}</p></div></div><form key={editingBanner?.id ?? `new-${bannerPageTab}`} className="admin-banner-form" onSubmit={createBanner}>
+                  <label className="admin-banner-field">Eyebrow<input name="eyebrow" required maxLength={100} defaultValue={editingBanner?.eyebrow ?? ""} placeholder="e.g. New season" /></label><label className="admin-banner-field">Headline<input name="heading" required maxLength={180} defaultValue={editingBanner?.heading ?? ""} placeholder="A clear campaign headline" /></label>
+                  <label className="admin-banner-field admin-banner-field-wide">Supporting copy<textarea name="body" rows={3} required maxLength={500} defaultValue={editingBanner?.body ?? ""} placeholder="A short message for your visitors" /></label>
+                  <div className="admin-banner-field admin-banner-field-wide"><span className="admin-banner-label">Banner image or video</span><input name="imageUrl" type="hidden" value={bannerMedia?.imageUrl ?? editingBanner?.imageUrl ?? ""} readOnly /><div className="admin-banner-upload-box"><label className="admin-banner-upload-button"><input type="file" accept="image/png,image/jpeg,image/webp,image/avif,video/mp4,video/webm" disabled={uploadingImage || busy} onChange={(event) => void uploadBannerMedia(event.target.files?.[0])} />{uploadingImage ? "Uploading media…" : bannerMedia || editingBanner ? "Replace media" : "Choose image or video"}</label><span className="admin-banner-upload-help">PNG, JPEG, WebP, AVIF, MP4, or WebM · up to 50 MB</span>{(bannerMedia || editingBanner) && <span className="admin-banner-upload-name">{bannerMedia?.mediaType === "video" || (!bannerMedia && /\.(mp4|webm)(?:$|\?)/i.test(editingBanner?.imageUrl ?? "")) ? "Video" : "Image"} selected</span>}</div>{(bannerMediaPreview || editingBanner) && <div className="admin-banner-media-preview">{bannerMediaPreview ? (bannerMedia?.mediaType === "video" ? <video src={bannerMediaPreview} controls muted playsInline /> : <Image src={bannerMediaPreview} alt="Banner preview" fill sizes="600px" unoptimized />) : editingBanner && /\.(mp4|webm)(?:$|\?)/i.test(editingBanner.imageUrl) ? <video src={editingBanner.imageUrl} controls muted playsInline /> : editingBanner ? <Image src={editingBanner.imageUrl} alt="Current banner" fill sizes="600px" unoptimized /> : null}</div>}</div>
+                  {bannerPageTab === "content" ? <label className="admin-banner-field">Content page destination<select name="href" required defaultValue={editingBanner?.href ?? ""}><option value="" disabled>Select a page</option>{pages.map((page) => <option key={page.id} value={`/content/${page.slug}`}>{page.title} · /content/{page.slug}</option>)}</select></label> : <label className="admin-banner-field">Page destination<input name="href" value={bannerPageTabs.find((tab) => tab.id === bannerPageTab)?.href ?? "/"} readOnly /></label>}
+                  <label className="admin-banner-field">Display order<input name="sortOrder" type="number" defaultValue={editingBanner?.sortOrder ?? 0} min="0" max="10000" /></label>
+                  <label className="admin-banner-publish"><input type="checkbox" name="isActive" defaultChecked={editingBanner?.isActive ?? true} /><span><strong>Publish banner</strong><small>Make this banner visible on the storefront</small></span></label>
+                  <div className="admin-banner-actions"><button className="button admin-banner-submit" disabled={busy || uploadingImage || (!bannerMedia && !editingBanner) || (bannerPageTab === "content" && pages.length === 0)}>{busy ? "Saving…" : editingBanner ? "Save banner" : "Create banner"}<Icon name="arrow" size={16} /></button>{editingBanner && <button type="button" className="admin-secondary-button" disabled={busy || uploadingImage} onClick={cancelBannerEdit}>Cancel edit</button>}{bannerPageTab === "content" && pages.length === 0 && <small className="admin-banner-hint">Create a content page first to add a banner here.</small>}{!bannerMedia && !editingBanner && <small className="admin-banner-hint">Upload an image or video to enable saving.</small>}</div>
                 </form></section>
-                <section className="admin-panel admin-table-panel"><div className="admin-table-heading"><div><span className="eyebrow">Campaigns for {bannerPageTabs.find((tab) => tab.id === bannerPageTab)?.label}</span><h2>{bannerPageTabs.find((tab) => tab.id === bannerPageTab)?.label} banners <small>{banners.filter((banner) => bannerPageTab === "content" ? banner.href.startsWith("/content/") : banner.href === bannerPageTabs.find((tab) => tab.id === bannerPageTab)?.href).length}</small></h2></div></div>{banners.filter((banner) => bannerPageTab === "content" ? banner.href.startsWith("/content/") : banner.href === bannerPageTabs.find((tab) => tab.id === bannerPageTab)?.href).length === 0 ? <p className="admin-banner-empty">No banners for this page yet. Create one above to get started.</p> : banners.filter((banner) => bannerPageTab === "content" ? banner.href.startsWith("/content/") : banner.href === bannerPageTabs.find((tab) => tab.id === bannerPageTab)?.href).map((banner) => <div className="admin-banner-row" key={banner.id}><div className="admin-banner-image">{/\.(mp4|webm)(?:$|\?)/i.test(banner.imageUrl) ? <video src={banner.imageUrl} muted playsInline /> : <Image src={banner.imageUrl} alt="" fill sizes="120px" unoptimized />}</div><div className="admin-banner-row-info"><strong>{banner.heading}</strong><span>{banner.eyebrow} · {banner.href}</span></div><span className={banner.isActive ? "admin-pill-active" : "admin-pill-muted"}>{banner.isActive ? "Published" : "Draft"}</span><button type="button" disabled={busy} onClick={() => void runAction(() => apiRequest(`/admin/cms/banners/${banner.id}`, { method: "PATCH", body: JSON.stringify({ isActive: !banner.isActive }) }))}>{banner.isActive ? "Unpublish" : "Publish"}</button><button type="button" disabled={busy} onClick={() => { if (window.confirm(`Archive “${banner.heading}”?`)) void runAction(() => apiRequest(`/admin/cms/banners/${banner.id}`, { method: "DELETE" })); }}>Archive</button></div>)}</section>
+                {(() => {
+                  const pageHref = bannerPageTabs.find((tab) => tab.id === bannerPageTab)?.href ?? "/";
+                  const pageBanners = banners.filter((banner) => bannerPageTab === "content" ? banner.href.startsWith("/content/") : banner.href === pageHref);
+                  return <section className="admin-panel admin-table-panel">
+                    <div className="admin-table-heading"><div><span className="eyebrow">Campaigns for {bannerPageTabs.find((tab) => tab.id === bannerPageTab)?.label}</span><h2>{bannerPageTabs.find((tab) => tab.id === bannerPageTab)?.label} banners <small>{pageBanners.length}</small></h2></div></div>
+                    {pageBanners.length === 0 ? <p className="admin-banner-empty">No banners for this page yet. Create one above to get started.</p> : pageBanners.map((banner) => <div className="admin-banner-row" key={banner.id}>
+                      <div className="admin-banner-image">{/\.(mp4|webm)(?:$|\?)/i.test(banner.imageUrl) ? <video src={banner.imageUrl} muted playsInline /> : <Image src={banner.imageUrl} alt="" fill sizes="120px" unoptimized />}</div>
+                      <div className="admin-banner-row-info"><strong>{banner.heading}</strong><span>{banner.eyebrow} · {banner.href} · Order {banner.sortOrder ?? 0}</span></div>
+                      <span className={banner.isActive ? "admin-pill-active" : "admin-pill-muted"}>{banner.isActive ? "Published" : "Draft"}</span>
+                      <button type="button" disabled={busy} onClick={() => editBanner(banner)}>Edit</button>
+                      <button type="button" disabled={busy} onClick={() => void runAction(() => apiRequest(`/admin/cms/banners/${banner.id}`, { method: "PATCH", body: JSON.stringify({ isActive: !banner.isActive }) }))}>{banner.isActive ? "Unpublish" : "Publish"}</button>
+                      <button type="button" disabled={busy} onClick={() => { if (window.confirm(`Archive “${banner.heading}”?`)) void runAction(() => apiRequest(`/admin/cms/banners/${banner.id}`, { method: "DELETE" })); }}>Archive</button>
+                    </div>)}
+                  </section>;
+                })()}
               </section>
             </>
           )}
