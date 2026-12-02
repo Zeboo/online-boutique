@@ -1,6 +1,6 @@
 {
   "framework": "nextjs",
-  "installCommand": "npm install",
-  "buildCommand": "npm run build",
+  "installCommand": "npm ci --prefix . --workspaces=false",
+  "buildCommand": "npm --prefix . run build",
   "outputDirectory": ".next"
 }

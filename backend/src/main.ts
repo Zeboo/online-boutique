@@ -64,7 +64,10 @@ async function bootstrap() {
   }
 
   app.enableShutdownHooks();
-  await app.listen(Number(process.env.API_PORT ?? 3001), process.env.API_HOST ?? "127.0.0.1");
+  await app.listen(
+    Number(process.env.PORT ?? process.env.API_PORT ?? 3001),
+    process.env.API_HOST ?? (process.env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1"),
+  );
 }
 
 bootstrap().catch((error: unknown) => {

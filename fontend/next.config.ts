@@ -14,14 +14,24 @@ const nextConfig: NextConfig = {
     ],
   },
   async rewrites() {
+    const configuredApiOrigin = process.env.API_INTERNAL_URL ??
+      (process.env.NODE_ENV === "development" ? "http://127.0.0.1:3001" : undefined);
+
+    if (!configuredApiOrigin) {
+      throw new Error(
+        "API_INTERNAL_URL must be set to the deployed API origin before building the production storefront.",
+      );
+    }
+    const apiOrigin = configuredApiOrigin.replace(/\/+$/, "");
+
     return [
       {
         source: "/api/:path*",
-        destination: `${process.env.API_INTERNAL_URL ?? "http://127.0.0.1:3001"}/api/:path*`,
+        destination: `${apiOrigin}/api/:path*`,
       },
       {
         source: "/uploads/:path*",
-        destination: `${process.env.API_INTERNAL_URL ?? "http://127.0.0.1:3001"}/uploads/:path*`,
+        destination: `${apiOrigin}/uploads/:path*`,
       },
     ];
   },
